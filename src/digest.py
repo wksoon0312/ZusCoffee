@@ -116,6 +116,16 @@ def main():
         return
     send(build_message(cfg, data, load_scoreboard(), load_positions()))
 
+    #check delayed timing on github and discord
+    msg = build_message(cfg, data, load_scoreboard(), load_positions())
+    asof = max(df.index[-1] for df in data.values()).date()
+    now_et = pd.Timestamp.now(tz="America/New_York").tz_localize(None)
+    exp = pd.offsets.BDay().rollback((now_et - pd.Timedelta(hours=16, minutes=30)).normalize()).date()
+    if asof < exp:
+        msg = f"⚠️ STALE DATA: latest bar {asof}, expected {exp}\n" + msg
+    msg += f"\n_generated {datetime.now(timezone.utc):%Y-%m-%d %H:%M} UTC_"
+    send(msg)
+
 
 if __name__ == "__main__":
     main()
