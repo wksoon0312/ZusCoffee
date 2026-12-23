@@ -9,9 +9,9 @@ import pandas as pd
 import yaml
 
 from .data import earnings_within, fetch
+from .filters import make_context, regime_series, signal
 from .indicators import atr, rsi
 from .notify import send
-from .setups import REGISTRY
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
@@ -73,9 +73,23 @@ def position_flags(positions, data, cfg):
     return lines
 
 
+def regime_line(cfg, ctx):
+    s = regime_series(ctx)
+    if s is None:
+        return None
+    ma = cfg["filters"]["regime"].get("ma_period", 200)
+    ok = bool(s.iloc[-1])
+    return f"Regime: SPY {'above' if ok else 'BELOW'} MA{ma} " + ("✅" if ok else "❌ long tickets blocked")
+
+
 def build_message(cfg, data, board, positions, check_earnings=True) -> str:
     asof = max(df.index[-1] for df in data.values()).date()
-    out = [f"**📊 US Daily Digest** (data as of {asof})", ""]
+    ctx = make_context(cfg, data)
+    out = [f"**📊 US Daily Digest** (data as of {asof})"]
+    rl = regime_line(cfg, ctx)
+    if rl:
+        out.append(rl)
+    out.append("")
 
     tickets, skipped = [], []
     for name, sc in cfg["setups"].items():
@@ -86,7 +100,7 @@ def build_message(cfg, data, board, positions, check_earnings=True) -> str:
             skipped.append(name)
             continue
         for sym, df in data.items():
-            if len(df) > 210 and bool(REGISTRY[name](df, sc.get("params", {})).iloc[-1]):
+            if len(df) > 210 and bool(signal(name, sym, df, sc, ctx).iloc[-1]):
                 tickets.append(make_ticket(sym, name, df, sc, cfg["account"], odds, check_earnings))
 
     out.append("**Trade tickets**")
@@ -115,10 +129,9 @@ def main():
     if not data:
         send("⚠️ Digest failed: no data fetched.")
         return
-    send(build_message(cfg, data, load_scoreboard(), load_positions()))
-
-    #check delayed timing on github and discord
     msg = build_message(cfg, data, load_scoreboard(), load_positions())
+
+    # stale-data check (GitHub cron can run late)
     asof = max(df.index[-1] for df in data.values()).date()
     now_et = pd.Timestamp.now(tz="America/New_York").tz_localize(None)
     exp = pd.offsets.BDay().rollback((now_et - pd.Timedelta(hours=16, minutes=30)).normalize()).date()
