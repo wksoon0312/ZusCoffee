@@ -1,5 +1,5 @@
-# Edit freely. 10-15 liquid symbols is plenty.
-symbols: [SPY, QQQ, IWM, XLK, XLF, SCHD, AAPL, MSFT, KO, JNJ]
+# Edit freely. 10-15 liquid symbols is plenty. Keep SPY in the list (used for regime / relative strength).
+symbols: [SPY, QQQ, GC=F, BTC-USD, ^KLSE]
 
 account:
   equity: 10000        # USD, used only for position sizing (edit to your own)
@@ -12,20 +12,30 @@ research:
   min_trades: 100      # pooled trades across the watchlist
   min_oos_trades: 30
   min_tstat: 1.5       # rough significance of mean R (full sample)
-  min_edge_vs_baseline: 0.10  # must beat 'enter every day' with same exits by this much (R)
+  min_edge_vs_baseline: 0.10  # must beat the baseline with the same exits by this much (R)
   cost_pct: 0.10       # round-trip cost, % of price (spread + commission)
+
+filters:
+  spy_symbol: SPY
+  regime:                       # block ALL long tickets when SPY is below its MA
+    enabled: true
+    ma_period: 200
+  relative_strength:            # stock's N-day return must beat SPY's
+    enabled: true
+    lookback: 63
+  earnings_exclude_in_backtest: true   # drop backtest trades that span an earnings date
 
 # A setup only produces tickets if enabled AND passed the latest research.
 setups:
   ma200_cross:         # close crosses above MA200
     enabled: true
-    params: {ma_period: 200}
+    params: {ma_period: 200, ema_period: 50}
     exit: {atr_stop_mult: 2.0, reward_risk: 2.0, max_hold: 40}
   rsi2_pullback:       # dip inside an uptrend
     enabled: true
-    params: {ma_period: 200, rsi_period: 2, rsi_below: 10}
+    params: {ma_period: 200, rsi_period: 2, rsi_below: 10, ema_period: 50}
     exit: {atr_stop_mult: 2.0, reward_risk: 1.0, max_hold: 7}
   breakout20:          # 20-day high on strong volume, in an uptrend
     enabled: true
-    params: {ma_period: 200, lookback: 20, vol_mult: 1.5}
+    params: {ma_period: 200, lookback: 20, vol_mult: 1.5, ema_period: 50}
     exit: {atr_stop_mult: 2.0, reward_risk: 3.0, max_hold: 30}
