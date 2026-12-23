@@ -2,15 +2,20 @@ name: Weekly Research
 
 on:
   schedule:
-    - cron: "0 3 * * 6"       # Saturday 03:00 UTC, markets closed
+    - cron: "43 2 * * 6"      # Saturday 02:43 UTC, markets closed
   workflow_dispatch: {}
 
 permissions:
   contents: write              # lets the job commit data/scoreboard.json
 
+concurrency:
+  group: weekly-research
+  cancel-in-progress: false
+
 jobs:
   research:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
