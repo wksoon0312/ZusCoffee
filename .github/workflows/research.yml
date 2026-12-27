@@ -24,7 +24,7 @@ jobs:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_RESEARCH_URL }}
       - run: python -m src.allocation
         env:
-          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_RESEARCH_URL }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_ALLOCATION }}
       - name: Commit results
         run: |
           git config user.name "bot"
