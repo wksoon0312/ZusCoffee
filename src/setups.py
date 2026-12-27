@@ -34,9 +34,22 @@ def breakout20(df: pd.DataFrame, p: dict) -> pd.Series:
     strong_vol = df["Volume"] > p.get("vol_mult", 1.5) * df["Volume"].rolling(n).mean()
     return (c > prior_high) & strong_vol & (c > ma) & _ema_ok(df, p)
 
+def _ema_up(df):
+    c = df["Close"]
+    return c.ewm(span=10, adjust=False).mean() > c.rolling(20).mean()
+
+
+def ema_cross(df, p):
+    up = _ema_up(df)
+    return up & ~up.shift(fill_value=False)
+
+
+EXITS = {"ema_cross": lambda df, p: ~_ema_up(df)}
+
 
 REGISTRY = {
     "ma200_cross": ma200_cross,
     "rsi2_pullback": rsi2_pullback,
     "breakout20": breakout20,
+    "ema_cross": ema_cross
 }
