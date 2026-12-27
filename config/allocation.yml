@@ -4,11 +4,10 @@ vix: "^VIX"
 ma_period: 200
 momentum_days: 126      # about 6 months
 vix_below: 20
-breakout_days: 20
-stock_vol_mult: 1.5     # volume filter on the stock buy; set 0 to turn off
-atr_stop_mult: 2.0
 cost_pct: 0.10          # round trip
-weights:                # score: [stocks, gold, bonds] %, rest is cash
+max_stock_pct: 80       # lower this to limit stock risk; excess goes to cash
+use_macro: []           # add from: yield_curve, credit, unemployment, inflation
+weights:                # level: [stocks, gold, bonds] %
   3: [80, 10, 10]
   2: [60, 20, 20]
   1: [40, 30, 30]
