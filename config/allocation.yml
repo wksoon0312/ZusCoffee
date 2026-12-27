@@ -1,0 +1,15 @@
+# Starting examples, not tested values.
+assets: {stocks: SPY, gold: GLD, bonds: IEF}
+vix: "^VIX"
+ma_period: 200
+momentum_days: 126      # about 6 months
+vix_below: 20
+breakout_days: 20
+stock_vol_mult: 1.5     # volume filter on the stock buy; set 0 to turn off
+atr_stop_mult: 2.0
+cost_pct: 0.10          # round trip
+weights:                # score: [stocks, gold, bonds] %, rest is cash
+  3: [80, 10, 10]
+  2: [60, 20, 20]
+  1: [40, 30, 30]
+  0: [20, 30, 30]
