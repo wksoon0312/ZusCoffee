@@ -4,15 +4,18 @@ import pandas as pd
 from .indicators import atr
 
 
-def simulate(df: pd.DataFrame, mask: pd.Series, ex: dict, cost_pct: float = 0.0, symbol: str = ""):
+def simulate(df: pd.DataFrame, mask: pd.Series, ex: dict, cost_pct: float = 0.0, symbol: str = "",
+             out: pd.Series = None):
     """Trade simulation for one symbol. Results are in R multiples (1R = initial risk).
     Signal at close -> enter next open. Stop = entry - k*ATR, target = entry + rr*risk,
     time stop after max_hold bars. If stop and target both fall in one bar, stop wins (conservative).
-    Gaps fill at the open. One position at a time per symbol."""
+    Gaps fill at the open. `out` is an optional sell signal: exit at the next open.
+    One position at a time per symbol."""
     a = atr(df).values
     o, h, l, c = (df[x].values for x in ("Open", "High", "Low", "Close"))
     m = mask.fillna(False).values
     n, idx = len(df), df.index
+    x = out.values if out is not None else np.zeros(n, bool)
     max_hold = int(ex["max_hold"])
     trades, i = [], 0
     while i < n - 1:
@@ -32,6 +35,9 @@ def simulate(df: pd.DataFrame, mask: pd.Series, ex: dict, cost_pct: float = 0.0,
                 break
             if h[j] >= target:
                 exit_px = max(target, o[j])
+                break
+            if x[j] and j < n - 1:
+                exit_px, j = o[j + 1], j + 1
                 break
             if j == last and last - i == max_hold:
                 exit_px = c[j]
