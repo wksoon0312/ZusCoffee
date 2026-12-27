@@ -46,7 +46,7 @@ for b in b2["setups"].values():
     b["passed"] = True            # force
 # make a fresh signal on the last bar for rsi2 test
 d2 = {k: v.copy() for k, v in data.items()}
-k = "KO"; d2[k].iloc[-3:, d2[k].columns.get_loc("Close")] *= [0.97, 0.94, 0.9]
+k = "QQQ"; d2[k].iloc[-3:, d2[k].columns.get_loc("Close")] *= [0.97, 0.94, 0.9]
 msg = digest.build_message(loose, d2, b2, [
     {"symbol": "SPY", "setup": "rsi2_pullback", "entry_date": "2026-12-01", "entry": "100", "stop": "90", "target": "120", "shares": "5"}
 ], check_earnings=False)
