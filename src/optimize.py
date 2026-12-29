@@ -1,5 +1,7 @@
-"""Plan A: maximum-Sharpe weights, shown beside minimum-variance, tested walk-forward.
+"""Plan A: maximum-Sharpe weights, shown beside minimum-variance and a brute-force grid, tested walk-forward.
 Paper only. Posts to Discord (prints if no webhook). Run: python -m src.optimize"""
+import itertools
+
 import numpy as np
 import pandas as pd
 import yfinance as yf
@@ -15,6 +17,7 @@ BENCH = {"SPY": .4, "GLD": .3, "IEF": .3}
 WINDOW = 60          # months used to fit
 SHRINK = 0.5         # pull non-cash mean returns toward their average
 COST_PCT = 0.10      # round trip, same convention as allocation.py
+STEP = 5             # grid step, % of portfolio
 
 
 def fetch_returns():
@@ -64,6 +67,20 @@ def solve(r, kind):
     return pd.Series(res.x.clip(0), index=r.columns)
 
 
+def grid(columns):
+    """Every mix in STEP% increments that adds to 100% and respects the caps."""
+    n = 100 // STEP
+    ranges = [range(int(round(CAPS[s] * 100)) // STEP + 1) for s in columns]
+    return np.array([c for c in itertools.product(*ranges) if sum(c) == n]) / n
+
+
+def solve_grid(r, mixes):
+    """Brute force: the mix with the highest Sharpe on the actual past returns (no shrinkage)."""
+    excess = mixes @ r.values.T - r[CASH].values      # one row per mix, one column per month
+    best = np.argmax(excess.mean(axis=1) / excess.std(axis=1, ddof=1))
+    return pd.Series(mixes[best], index=r.columns)
+
+
 def walk_forward(r, pick):
     """Fit on the past WINDOW months only, hold for the next month."""
     rets, prev = [], pd.Series(0.0, index=r.columns)
@@ -87,15 +104,17 @@ def perf(ret, cash):
 def report(r):
     if len(r) < WINDOW + 24:
         raise RuntimeError("not enough history")
+    mixes = grid(r.columns)
     bench = pd.Series(BENCH).reindex(r.columns).fillna(0)
     picks = {"max sharpe": lambda h: solve(h, "sharpe"),
              "min variance": lambda h: solve(h, "minvar"),
+             f"grid {STEP}%": lambda h: solve_grid(h, mixes),
              "fixed 40/30/30": lambda h: bench}
     now = pd.DataFrame({k: f(r.iloc[-WINDOW:]) for k, f in picks.items()})
     res = pd.DataFrame({k: perf(walk_forward(r, f), r[CASH]) for k, f in picks.items()}).T
     return "\n".join([
         f"**🧮 Optimiser (paper)** data to {r.index[-1]}", "```",
-        f"Weights % (fit on last {WINDOW} months)", (now * 100).round(0).to_string(), "",
+        f"Weights % (fit on last {WINDOW} months; grid tried {len(mixes)} mixes)", (now * 100).round(0).to_string(), "",
         f"Walk-forward from {r.index[WINDOW]}, after costs and withholding",
         res.round(2).to_string(), "```", "_Backtests are not promises. Not financial advice._"])
 
