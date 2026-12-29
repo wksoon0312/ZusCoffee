@@ -1,9 +1,11 @@
 """Plan A: maximum-Sharpe weights, shown beside minimum-variance, tested walk-forward.
-Paper only. Needs scipy. Run: python -m src.optimize"""
+Paper only. Posts to Discord (prints if no webhook). Run: python -m src.optimize"""
 import numpy as np
 import pandas as pd
 import yfinance as yf
 from scipy.optimize import minimize
+
+from .notify import send
 
 ASSETS = ["SPY", "SCHD", "IEF", "GLD", "BIL"]
 CASH = "BIL"                                   # cash proxy with history back to 2007
@@ -82,22 +84,29 @@ def perf(ret, cash):
             "max_dd": (eq / np.maximum.accumulate(eq) - 1).min() * 100}
 
 
-def main(r=None):
-    r = fetch_returns() if r is None else r
+def report(r):
     if len(r) < WINDOW + 24:
         raise RuntimeError("not enough history")
     bench = pd.Series(BENCH).reindex(r.columns).fillna(0)
     picks = {"max sharpe": lambda h: solve(h, "sharpe"),
              "min variance": lambda h: solve(h, "minvar"),
              "fixed 40/30/30": lambda h: bench}
-
-    print(f"Weights to hold now (fit on the {WINDOW} months to {r.index[-1]})")
     now = pd.DataFrame({k: f(r.iloc[-WINDOW:]) for k, f in picks.items()})
-    print((now * 100).round(0).to_string())
-
-    print(f"\nWalk-forward from {r.index[WINDOW]}, after costs and withholding")
     res = pd.DataFrame({k: perf(walk_forward(r, f), r[CASH]) for k, f in picks.items()}).T
-    print(res.round(2).to_string())
+    return "\n".join([
+        f"**🧮 Optimiser (paper)** data to {r.index[-1]}", "```",
+        f"Weights % (fit on last {WINDOW} months)", (now * 100).round(0).to_string(), "",
+        f"Walk-forward from {r.index[WINDOW]}, after costs and withholding",
+        res.round(2).to_string(), "```", "_Backtests are not promises. Not financial advice._"])
+
+
+def main():
+    try:
+        msg = report(fetch_returns())
+    except Exception as e:
+        send(f"⚠️ Optimiser failed: {e}")
+        raise
+    send(msg)
 
 
 if __name__ == "__main__":
