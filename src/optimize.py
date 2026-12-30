@@ -68,16 +68,22 @@ def solve(r, kind):
 
 
 def grid(columns):
-    """Every mix in STEP% increments that adds to 100% and respects the caps."""
+    """Every mix in STEP% increments that adds to 100%. No caps."""
     n = 100 // STEP
-    ranges = [range(int(round(CAPS[s] * 100)) // STEP + 1) for s in columns]
-    return np.array([c for c in itertools.product(*ranges) if sum(c) == n]) / n
+    mixes = [c for c in itertools.product(range(n + 1), repeat=len(columns) - 1) if sum(c) <= n]
+    return np.array([(*c, n - sum(c)) for c in mixes]) / n
 
 
 def solve_grid(r, mixes):
-    """Brute force: the mix with the highest Sharpe on the actual past returns (no shrinkage)."""
+    """Brute force: the mix with the highest Sharpe on the actual past returns (no shrinkage).
+    Ties go to the mix with the least cash."""
     excess = mixes @ r.values.T - r[CASH].values      # one row per mix, one column per month
-    best = np.argmax(excess.mean(axis=1) / excess.std(axis=1, ddof=1))
+    sd = excess.std(axis=1, ddof=1)
+    ok = sd > 1e-8                                    # 100% cash has no Sharpe
+    sharpe = np.full(len(mixes), -np.inf)
+    sharpe[ok] = excess[ok].mean(axis=1) / sd[ok]
+    ties = np.flatnonzero(sharpe >= sharpe.max() - 1e-9)
+    best = ties[np.argmin(mixes[ties, list(r.columns).index(CASH)])]
     return pd.Series(mixes[best], index=r.columns)
 
 
