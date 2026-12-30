@@ -14,7 +14,8 @@ CASH = "BIL"                                   # cash proxy with history back to
 CAPS = {"SPY": .5, "SCHD": .5, "IEF": .5, "GLD": .5, "BIL": .2}
 WHT = {"SPY": .30, "SCHD": .30}                # US dividend withholding (Malaysian investor)
 BENCH = {"SPY": .4, "GLD": .3, "IEF": .3}
-WINDOW = 60          # months used to fit
+MIN_FIT = 60         # fewest months before the first fit; the window then keeps growing
+PERIODS = [(2017, 2019), (2020, 2022), (2023, 2026)]   # sub-periods for the win rule
 SHRINK = 0.5         # pull non-cash mean returns toward their average
 COST_PCT = 0.10      # round trip, same convention as allocation.py
 STEP = 5             # grid step, % of portfolio
@@ -88,14 +89,18 @@ def solve_grid(r, mixes):
 
 
 def walk_forward(r, pick):
-    """Fit on the past WINDOW months only, hold for the next month."""
-    rets, prev = [], pd.Series(0.0, index=r.columns)
-    for i in range(WINDOW, len(r)):
-        w = pick(r.iloc[i - WINDOW:i])
-        cost = (w - prev).abs().sum() * COST_PCT / 100 / 2
-        rets.append(w @ r.iloc[i] - cost)
-        prev = w
-    return pd.Series(rets, index=r.index[WINDOW:])
+    """Refit each January on all months up to the previous December, hold for that year
+    (rebalanced monthly). Returns (monthly out-of-sample returns, weights by year)."""
+    rets, weights, prev = {}, {}, pd.Series(0.0, index=r.columns)
+    for year in sorted(set(r.index.year)):
+        hist = r[r.index.year < year]
+        if len(hist) < MIN_FIT:
+            continue
+        w = weights[year] = pick(hist)
+        for month, row in r[r.index.year == year].iterrows():
+            rets[month] = w @ row - (w - prev).abs().sum() * COST_PCT / 100 / 2
+            prev = w
+    return pd.Series(rets), weights
 
 
 def perf(ret, cash):
@@ -108,21 +113,47 @@ def perf(ret, cash):
 
 
 def report(r):
-    if len(r) < WINDOW + 24:
-        raise RuntimeError("not enough history")
     mixes = grid(r.columns)
     bench = pd.Series(BENCH).reindex(r.columns).fillna(0)
+    equal = pd.Series(1 / len(r.columns), index=r.columns)
     picks = {"max sharpe": lambda h: solve(h, "sharpe"),
              "min variance": lambda h: solve(h, "minvar"),
              f"grid {STEP}%": lambda h: solve_grid(h, mixes),
-             "fixed 40/30/30": lambda h: bench}
-    now = pd.DataFrame({k: f(r.iloc[-WINDOW:]) for k, f in picks.items()})
-    res = pd.DataFrame({k: perf(walk_forward(r, f), r[CASH]) for k, f in picks.items()}).T
+             "fixed 40/30/30": lambda h: bench,
+             "equal weight": lambda h: equal}
+    runs = {k: walk_forward(r, f) for k, f in picks.items()}
+    test = runs["fixed 40/30/30"][0]
+    if len(test) < 24:
+        raise RuntimeError("not enough history")
+
+    year = test.index[-1].year                      # weights chosen for the latest test year
+    if r.index[-1].month == 12:                     # year complete: show next year's weights
+        year += 1
+        now = pd.DataFrame({k: f(r) for k, f in picks.items()})
+    else:
+        now = pd.DataFrame({k: w[year] for k, (_, w) in runs.items()})
+    res = pd.DataFrame({k: perf(x, r[CASH]) for k, (x, _) in runs.items()}).T
+
+    sub = {}
+    for a, b in PERIODS:
+        sub[f"{a}-{b % 100}"] = {k: perf(x[(x.index.year >= a) & (x.index.year <= b)], r[CASH])["sharpe"]
+                                 for k, (x, _) in runs.items()
+                                 if ((x.index.year >= a) & (x.index.year <= b)).sum() >= 12}
+    sub = pd.DataFrame(sub).dropna(axis=1, how="all")
+
+    verdict = []
+    for k in list(picks)[:3]:
+        wins = int((sub.loc[k] > sub.loc["fixed 40/30/30"]).sum())
+        ok = res.loc[k, "sharpe"] > res.loc["fixed 40/30/30", "sharpe"] and wins > sub.shape[1] / 2
+        verdict.append(f"{k}: {'WIN' if ok else 'no win'} (ahead in {wins}/{sub.shape[1]} periods)")
+
     return "\n".join([
         f"**🧮 Optimiser (paper)** data to {r.index[-1]}", "```",
-        f"Weights % (fit on last {WINDOW} months; grid tried {len(mixes)} mixes)", (now * 100).round(0).to_string(), "",
-        f"Walk-forward from {r.index[WINDOW]}, after costs and withholding",
-        res.round(2).to_string(), "```", "_Backtests are not promises. Not financial advice._"])
+        f"Weights % for {year} (fit on all data to Dec {year - 1})", (now * 100).round(0).to_string(), "",
+        f"Out of sample {test.index[0]} to {test.index[-1]}, after costs and withholding",
+        res.round(2).to_string(), "", "Sharpe by sub-period", sub.round(2).to_string(), "",
+        "Win = higher Sharpe than 40/30/30 overall and in most periods", *verdict,
+        "```", "_Backtests are not promises. Not financial advice._"])
 
 
 def main():
